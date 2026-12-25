@@ -1,0 +1,29 @@
+name: CI
+
+# Runs on every push and pull request, against the current pi release. The release workflow keeps
+# its own dependency-free test job, so a broken pi package can fail this but never block a publish.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests that need nothing installed
+        run: npm test
+      - run: npm install --no-audit --no-fund --no-package-lock
+      - run: npm run typecheck
+      - name: Extension against the real pi packages
+        run: npm run test:integration
+      - name: Real pi against a local mock endpoint
+        run: PATH="$PWD/node_modules/.bin:$PATH" npm run test:e2e

@@ -29,9 +29,9 @@ concurrency:
 
 jobs:
   # The glm-5.3 lesson: a capability default that assumes too much breaks every turn,
-  # so the gating logic is checked before anything reaches the registry. It runs with no
-  # install step on purpose: test/caps.test.mjs imports src/capabilities.ts, which imports
-  # nothing, so CI cannot fail on a missing pi package and cannot drift from a pi release.
+  # so the logic is checked before anything reaches the registry. It runs with no
+  # install step on purpose: everything under test/unit avoids importing pi at runtime,
+  # so a publish cannot fail on a missing or mismatched pi package. ci.yml covers the rest.
   test:
     runs-on: ubuntu-latest
     steps:
@@ -48,7 +48,7 @@ jobs:
             echo "::error::node_modules is committed (git ls-files node_modules is non-empty). Untrack it."
             exit 1
           fi
-      - name: Parse guard + capability gating tests
+      - name: Parse guard + unit tests
         run: npm test
 
   publish:

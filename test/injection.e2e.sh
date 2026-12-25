@@ -4,15 +4,16 @@
 #
 #   test/injection.e2e.sh
 #
-# Asserts three things about the main-loop enable_search injection:
+# Asserts, about the main-loop enable_search injection and the tools:
 #   1. a family rule that says YES actually injects;
 #   2. glm-family and unmeasured ids never inject (fail-safe default);
 #   3. when a family guess is WRONG and the endpoint 400s, the model is learned into
-#      config.searchBlocklist and the very next turn works.
+#      config.searchBlocklist and the very next turn works;
+#   4. a tool called from a model on ANOTHER provider runs on a plan model with the plan's key.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ext="$here/../extensions/qtools.ts"
+ext="${QTOOLS_EXT:-$here/../extensions/qtools.ts}"
 sandbox="$(mktemp -d "${TMPDIR:-/tmp}/qtools-e2e.XXXXXX")"
 port="${PORT:-8799}"
 log="$sandbox/mock.jsonl"
@@ -41,8 +42,15 @@ cat > "$sandbox/models.json" <<JSON
         { "id": "qwen3.9-max", "contextWindow": 200000, "maxTokens": 1024 },
         { "id": "glm-5.9", "contextWindow": 200000, "maxTokens": 1024 },
         { "id": "kimi-k3", "contextWindow": 200000, "maxTokens": 1024 },
-        { "id": "qwen3.9-flash-lies", "contextWindow": 200000, "maxTokens": 1024 }
+        { "id": "qwen3.9-flash-lies", "contextWindow": 200000, "maxTokens": 1024 },
+        { "id": "qwen3.6-flash", "contextWindow": 200000, "maxTokens": 1024 }
       ]
+    },
+    "someone-else": {
+      "baseUrl": "http://127.0.0.1:$port/v1",
+      "api": "openai-completions",
+      "apiKey": "other-key",
+      "models": [{ "id": "claude-pretend", "contextWindow": 200000, "maxTokens": 1024 }]
     }
   }
 }
@@ -53,7 +61,7 @@ export PI_OFFLINE=1
 
 run_pi() {
   pi -e "$ext" --provider "$provider" --model "$1" --no-tools --no-session \
-     -p "say ok" > "$sandbox/pi-$1.out" 2>&1
+     -p "say ok" > "$sandbox/pi-$1.out" 2>&1 < /dev/null  # pi -p waits for an open stdin
 }
 
 tail_q() { tail -n 3 "$sandbox/pi-$1.out" 2>/dev/null | sed 's/^/       | /'; }
@@ -122,6 +130,19 @@ run_pi qwen3.9-flash-lies
   || { bad "still injecting after the 400"; tail_q qwen3.9-flash-lies; }
 grep -q "MOCK-OK" "$sandbox/pi-qwen3.9-flash-lies.out" && ok "next turn completed" \
   || bad "next turn did not complete: $(tail -n 2 "$sandbox/pi-qwen3.9-flash-lies.out")"
+
+echo "[5] claude-pretend      other provider, calls a tool -> plan model, plan key"
+: > "$log"
+pi -e "$ext" --provider someone-else --model claude-pretend --no-session \
+   -p "CALL-SEARCH please" > "$sandbox/pi-tool.out" 2>&1 < /dev/null
+grep -q "SEARCH-RESULT-42" "$sandbox/pi-tool.out" && ok "the search result reached the model" \
+  || { bad "no search result"; tail -n 5 "$sandbox/pi-tool.out"; }
+python3 - "$log" <<'PY' && ok "search ran on qwen3.6-flash with the plan's key" || bad "wrong model or key for the search"
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+hit = [r for r in rows if r["path"].endswith("/responses")]
+sys.exit(not (len(hit) == 1 and hit[0]["model"] == "qwen3.6-flash" and hit[0]["key"] == "Bearer mock-key"))
+PY
 
 echo
 echo "passed: $pass  failed: $fail"

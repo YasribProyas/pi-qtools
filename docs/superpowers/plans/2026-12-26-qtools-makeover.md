@@ -29,14 +29,14 @@ registration and the entry point touch pi.
 
 ## Tasks
 
-- [ ] **1. Foundations:** `src/http.ts` (`request`, `readSse`, `sleep`, `QwenError`), `src/config.ts`
+- [x] **1. Foundations:** `src/http.ts` (`request`, `readSse`, `sleep`, `QwenError`), `src/config.ts`
       (`createConfigStore`), `src/plan.ts` (`resolvePlan`, `pickModel`). Tests: `http`, `config`, `plan`.
-- [ ] **2. Calls:** `src/responses.ts` (`responsesCall`, `chatCall`), `src/output.ts` (`capOutput`,
+- [x] **2. Calls:** `src/responses.ts` (`responsesCall`, `chatCall`), `src/output.ts` (`capOutput`,
       `toUsage`, `formatResponses`). Tests: `responses`, `output`.
-- [ ] **3. Media:** `src/args.ts`, `src/media.ts`, `src/jobs.ts`. Tests: `args`, `media`, `jobs`.
-- [ ] **4. Models:** `src/catalog.ts` live merge, `src/model-store.ts`, `src/probe.ts`, probe results
+- [x] **3. Media:** `src/args.ts`, `src/media.ts`, `src/jobs.ts`. Tests: `args`, `media`, `jobs`.
+- [x] **4. Models:** `src/catalog.ts` live merge, `src/model-store.ts`, `src/probe.ts`, probe results
       in `src/capabilities.ts`. Tests: `catalog`, `caps`, `probe`.
-- [ ] **5. Surface:** `src/tools.ts`, `src/commands.ts`, `src/settings.ts`, `src/render.ts`, thin
+- [x] **5. Surface:** `src/tools.ts`, `src/commands.ts`, `src/settings.ts`, `src/render.ts`, thin
       `extensions/qtools.ts`. Test: `test/integration.test.mjs` against real pi packages.
-- [ ] **6. Safety net and docs:** `tsconfig.json`, `.github/workflows/ci.yml`, README, CHANGELOG.
-- [ ] **7. Verify:** all tests, type-check, mock end-to-end run in real pi, model list comparison.
+- [x] **6. Safety net and docs:** `tsconfig.json`, `.github/workflows/ci.yml`, README, CHANGELOG.
+- [x] **7. Verify:** all tests, type-check, mock end-to-end run in real pi, model list comparison.

@@ -10,6 +10,9 @@ Rejection rules (mirrors what the real plan does to models that lack the capabil
                      family guess, which is what the runtime self-heal must catch)
 Everything else accepts enable_search.
 
+It also plays one tool round trip: a user message containing CALL-SEARCH is answered with a
+qwen_web_search tool call, /v1/responses answers that search, and the chat then repeats the result.
+
 Usage: mock_endpoint.py --port 8799 --log /tmp/qtools-mock.jsonl [--reject-always a,b]
        [--reject-once c] [--reset]                      # --reset clears the seen-state
 """
@@ -22,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 STATE = {"seen": set(), "lock": threading.Lock()}
 
 
-def sse(self_model, text):
+def sse(self_model, text, tool=None):
     def chunk(delta, finish=None):
         return "data: " + json.dumps({
             "id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()),
@@ -30,12 +33,34 @@ def sse(self_model, text):
             "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
         }) + "\n\n"
 
+    if tool:
+        call = {"index": 0, "id": "call_1", "type": "function",
+                "function": {"name": tool, "arguments": json.dumps({"query": "mock query"})}}
+        return chunk({"role": "assistant", "tool_calls": [call]}) + chunk({}, "tool_calls") + "data: [DONE]\n\n"
     return (
         chunk({"role": "assistant"})
         + chunk({"content": text})
         + chunk({}, "stop")
         + "data: [DONE]\n\n"
     )
+
+
+def responses_sse():
+    search = {"type": "web_search_call", "action": {"query": "mock query", "sources": [{"url": "https://source.test"}]}}
+    message = {"type": "message", "content": [{"type": "output_text", "text": "SEARCH-RESULT-42"}]}
+    events = [
+        {"type": "response.output_item.done", "item": search},
+        {"type": "response.output_text.delta", "delta": "SEARCH-"},
+        {"type": "response.completed", "response": {"status": "completed", "output": [search, message],
+                                                    "usage": {"input_tokens": 10, "output_tokens": 5}}},
+    ]
+    return "".join("data: " + json.dumps(e) + "\n\n" for e in events)
+
+
+def as_text(content):
+    if isinstance(content, str):
+        return content
+    return " ".join(p.get("text", "") for p in content or [] if isinstance(p, dict))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -49,11 +74,22 @@ class Handler(BaseHTTPRequestHandler):
     def _record(self, body, rejected):
         with open(self.log_file, "a") as f:
             f.write(json.dumps({
-                "ts": time.time(), "model": body.get("model"),
+                "ts": time.time(), "model": body.get("model"), "path": self.path,
+                "key": self.headers.get("authorization"),
                 "enable_search": body.get("enable_search"),
                 "search_strategy": (body.get("search_options") or {}).get("search_strategy"),
                 "rejected": rejected,
             }) + "\n")
+
+    def do_GET(self):
+        """/v1/models: two ids pi knows, one it does not, and one that is not a chat model."""
+        ids = ["qwen3.8-max", "qwen3.6-flash", "auto", "wan2.7-image"]
+        out = json.dumps({"data": [{"id": i} for i in ids]}).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
 
     def do_POST(self):
         n = int(self.headers.get("content-length", 0))
@@ -84,7 +120,17 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
             return
 
-        out = sse(model, "MOCK-OK " + model).encode()
+        if self.path.endswith("/responses"):
+            out = responses_sse().encode()
+        else:
+            last = (body.get("messages") or [{}])[-1]
+            text = as_text(last.get("content"))
+            if last.get("role") == "tool":
+                out = sse(model, "MOCK-OK tool said: " + text).encode()
+            elif "CALL-SEARCH" in text:
+                out = sse(model, "", tool="qwen_web_search").encode()
+            else:
+                out = sse(model, "MOCK-OK " + model).encode()
         self.send_response(200)
         self.send_header("content-type", "text/event-stream")
         self.send_header("cache-control", "no-cache")

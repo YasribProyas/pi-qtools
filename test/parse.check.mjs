@@ -15,10 +15,11 @@
 // file parses; any SyntaxError/ParseError instead is a real defect in the source.
 
 import { fileURLToPath } from "node:url";
+import { readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const files = ["../extensions/qtools.ts", "../src/capabilities.ts"];
+const files = ["../extensions/qtools.ts", ...readdirSync(join(here, "../src")).map((f) => `../src/${f}`)];
 
 let failures = 0;
 for (const rel of files) {
@@ -31,7 +32,7 @@ for (const rel of files) {
 		const msg = String(e?.message ?? e);
 		const resolved = code === "ERR_MODULE_NOT_FOUND" || /Cannot find package|Cannot find module/.test(msg);
 		if (resolved) {
-			// Only reachable for the extension; src/capabilities.ts imports nothing.
+			// Reachable for the entry point and the UI modules, which import pi.
 			console.log(`  ok   ${rel} parses (stopped at a missing pi peer package)`);
 		} else {
 			failures++;
