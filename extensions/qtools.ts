@@ -15,7 +15,7 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { type App, createApp, outputDir } from "../src/app.ts";
 import { CAPS } from "../src/capabilities.ts";
-import { isChatModelId, liveRows, mergeCatalog } from "../src/catalog.ts";
+import { liveRows, mergeCatalog } from "../src/catalog.ts";
 import { registerCommands } from "../src/commands.ts";
 import { createJobRunner } from "../src/job-runner.ts";
 import { HEARTBEAT_STALE_MS, type Job } from "../src/jobs.ts";
@@ -36,7 +36,7 @@ export default function (pi: ExtensionAPI): void {
 	registerSession(app);
 }
 
-/** Add live plan models that pi's own catalog lacks. */
+/** Add live plan models that pi's own catalog lacks and that are known to chat. */
 function registerCatalog(app: App): void {
 	for (const provider of PLAN_PROVIDERS) {
 		try {
@@ -66,7 +66,7 @@ async function refreshLiveModels(app: App, ctx: ExtensionContext, signal: AbortS
 	const ids = await fetchLiveModels(plan, signal);
 	app.models.setLive(plan.provider, ids);
 	const listed = planModels(ctx, plan.provider);
-	if (ids.some((id) => isChatModelId(id) && !listed.includes(id)) || app.added.get(plan.provider)?.some((id) => !ids.includes(id))) {
+	if (liveRows(ids, app.models.probes()).some((m) => !listed.includes(m.id)) || app.added.get(plan.provider)?.some((id) => !ids.includes(id))) {
 		await ctx.modelRegistry.refresh({ providers: [plan.provider], allowNetwork: false, signal });
 	}
 }

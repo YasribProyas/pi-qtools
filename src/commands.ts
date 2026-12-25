@@ -167,6 +167,10 @@ async function probe(app: App, requested: string[], ctx: ExtensionCommandContext
 			await withStatus(ctx, `probing ${id}…`, async () => {
 				const result = await probeModel(plan, id, { onStep: (step) => ctx.ui.setStatus("qtools", `probing ${id}: ${step}`) });
 				app.models.setProbe(id, result);
+				if (result.chat === false) {
+					lines.push(`${id}: not a chat model, so it is not offered in pi`);
+					return;
+				}
 				if (result.caps.chat_search) app.config.update((c) => ({ searchBlocklist: c.searchBlocklist.filter((x) => x !== id) }));
 				const yes = Object.entries(result.caps).filter(([, v]) => v).map(([k]) => k);
 				const no = Object.entries(result.caps).filter(([, v]) => !v).map(([k]) => k);

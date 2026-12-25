@@ -101,7 +101,10 @@ export async function probeModel(
 		accepts(plan, "/chat/completions", { model, max_tokens: 16, messages: [{ role: "user", content }], ...extra }, o.signal);
 	o.onStep?.("chat");
 	// Without a working baseline, every later rejection would be blamed on the wrong thing.
-	if ((await chat()) !== true) throw new QwenError(`${model} did not answer a plain chat request, so nothing else was tested.`);
+	const chats = await chat();
+	const at = o.today ?? new Date().toISOString().slice(0, 10);
+	if (chats === false) return { at, chat: false, caps: {} };
+	if (!chats) throw new QwenError(`${model} gave no clear answer to a plain chat request, so nothing was recorded. Try again later.`);
 
 	const caps: ProbedCaps = {};
 	o.onStep?.("search");
@@ -133,7 +136,8 @@ export async function probeModel(
 		if (ok !== undefined) caps[tool] = ok;
 	}
 	return {
-		at: o.today ?? new Date().toISOString().slice(0, 10),
+		at,
+		chat: true,
 		caps,
 		...(vision === undefined ? {} : { vision }),
 		...(effortsKnown ? { efforts } : {}),

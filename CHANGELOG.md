@@ -31,7 +31,8 @@
 ### Changed
 
 - The model overlay follows the plan's live list instead of fixed rows, so retired models such as
-  `qwen4-max-preview` disappear and new ones appear without a release.
+  `qwen4-max-preview` disappear. A new model is added once pi, this package or `/qtools-probe` knows
+  that it can chat, so video, speech and classifier models stay out of the picker.
 - In an interactive session `qwen_generate_video` returns at once. Pass `wait: true` to block.
 - Settings files hold only what differs from the defaults. A file from an earlier version with the
   old default fallback, `qwen3.7-max`, moves to the cheaper `qwen3.6-flash`; choose it again in

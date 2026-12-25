@@ -7,6 +7,8 @@ import { readJson, withLock, writeJson } from "./files.ts";
 export interface ModelProbe {
 	/** ISO date of the measurement. */
 	at: string;
+	/** False when the model refused a plain chat request, so it is never offered in pi. */
+	chat?: boolean;
 	caps: ProbedCaps;
 	vision?: boolean;
 	/** Accepted reasoning_effort values. Absent when the probe could not tell. */

@@ -2,12 +2,12 @@
 
 import { type ExtensionCommandContext, getSelectListTheme, getSettingsListTheme, type Theme } from "@earendil-works/pi-coding-agent";
 import { type Component, Container, type SelectItem, SelectList, type SettingItem, SettingsList, Spacer, Text } from "@earendil-works/pi-tui";
-import { type App, canSee, servedModels } from "./app.ts";
+import { type App, canSee } from "./app.ts";
 import { CAPS, type Caps, FAMILY_CAPS, UNKNOWN_CAPS } from "./capabilities.ts";
-import { isChatModelId } from "./catalog.ts";
+import { isChatModelId, liveRows, unprovenIds } from "./catalog.ts";
 import { type QtoolsConfig, SEARCH_MODES, type SearchMode } from "./config.ts";
 import { IMAGE_MODELS, VIDEO_MODEL_INFO } from "./constants.ts";
-import { activePlanModel, type Plan, resolvePlan } from "./plan.ts";
+import { activePlanModel, type Plan, planModels, resolvePlan } from "./plan.ts";
 
 const MODE_NOTES: Record<SearchMode, string> = {
 	off: "Model answers from memory. Cheapest; no fresh facts.",
@@ -114,9 +114,11 @@ function settingItems(app: App, ctx: ExtensionCommandContext, plan: Plan | undef
 	const config = app.config.get();
 	const { caps } = app;
 	const active = activePlanModel(ctx);
-	const served = plan ? servedModels(app, ctx, plan.provider).filter(isChatModelId) : [];
-	const chatIds = served.length ? served : Object.keys(CAPS).filter(isChatModelId);
 	const live = plan ? app.models.live(plan.provider) : undefined;
+	const listed = plan ? planModels(ctx, plan.provider) : [];
+	const served = [...new Set([...listed, ...liveRows(live?.ids ?? [], app.models.probes()).map((m) => m.id)])];
+	const chatIds = served.length ? served : Object.keys(CAPS).filter(isChatModelId);
+	const waiting = unprovenIds(live?.ids ?? [], app.models.probes()).filter((id) => !listed.includes(id));
 	const pick =
 		(title: string, options: SelectItem[]) =>
 		(current: string, done: (value?: string) => void): Component =>
@@ -220,7 +222,8 @@ function settingItems(app: App, ctx: ExtensionCommandContext, plan: Plan | undef
 			id: "catalog",
 			label: "Plan models added to pi",
 			description: live
-				? `The plan served ${live.ids.length} models when last checked, ${new Date(live.at).toLocaleString()}. Those pi lacks are added.`
+				? `The plan served ${live.ids.length} models when last checked, ${new Date(live.at).toLocaleString()}. Chat models pi lacks are added.` +
+					(waiting.length ? ` Not added until /qtools-probe confirms they can chat: ${waiting.join(", ")}.` : "")
 				: "The plan's model list has not been read yet; it is checked when a session starts.",
 			currentValue: (plan && app.added.get(plan.provider)?.join(", ")) || "none needed",
 		},

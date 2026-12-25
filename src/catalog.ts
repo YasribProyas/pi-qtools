@@ -3,8 +3,12 @@
  *
  * pi's list always wins. What is added comes from the plan's live /models route, never from a
  * frozen list: an earlier version shipped fixed rows and went on offering qwen4-max-preview after
- * the plan retired it. A live id gets its details from a row below, else from /qtools-probe, else
- * a conservative row that claims nothing. Imports only types, so it is tested without pi.
+ * the plan retired it.
+ *
+ * /models returns bare ids for everything on the plan, chat or not, so a live id is offered only
+ * with proof that it can chat: a row below, or a /qtools-probe that got a reply. Names are not
+ * proof. Judging by name once put `happywan` (video) and `decision-model` (a classifier with its own
+ * endpoint) in the picker, where every message failed. Imports only types, so it is tested without pi.
  */
 
 import type { ModelProbe } from "./model-store.ts";
@@ -84,11 +88,24 @@ export const QTOOLS_MODELS: readonly CatalogModel[] = [
 		maxTokens: 131_072,
 		thinkingLevelMap: { off: null, ...levels(["low", "high", "max"]) },
 	}),
+	// The same: Team only in pi 1.11.0, served to Individual since at least 2026-12-26.
+	row("deepseek-v4.1-flash-1214", {
+		name: "DeepSeek V4.1 Flash 1214",
+		reasoning: true,
+		input: ["text", "image"],
+		contextWindow: 1_000_000,
+		maxTokens: 384_000,
+		thinkingLevelMap: levels(["low", "high", "max"]),
+	}),
 ];
 
-/** Everything on the plan that is not a chat model would fail on every turn in pi's picker. */
-const NOT_CHAT = /^(wan|happyhorse|cosyvoice|qwen-(audio|image|tts|asr))|(^|[-_.])(image|video|tts|asr|t2v|i2v|r2v|t2i|realtime|embedding|rerank|livetranslate|s2s)([-_.]|$)/i;
+/**
+ * Ids that are certainly not chat models, so that nobody is asked to probe them. A miss here costs
+ * one failed probe request; it never puts a model in the picker.
+ */
+const NOT_CHAT = /^(wan|happy|decision-|cosyvoice|qwen-(audio|image|tts|asr))|(^|[-_.])(image|video|tts|asr|t2v|i2v|r2v|t2i|realtime|embedding|rerank|livetranslate|s2s)([-_.]|$)/i;
 
+/** Could this be a chat model, going by its name? Only good enough for deciding what to probe. */
 export function isChatModelId(id: string): boolean {
 	return id.length > 0 && !NOT_CHAT.test(id);
 }
@@ -100,13 +117,19 @@ function probedRow(id: string, probe: ModelProbe): CatalogModel {
 	});
 }
 
-/** Rows for the live ids pi may lack. No live list means no rows. */
+/** Rows for the live ids that are known to chat. No live list means no rows. */
 export function liveRows(liveIds: readonly string[], probes: Readonly<Record<string, ModelProbe>> = {}): CatalogModel[] {
-	return liveIds.filter(isChatModelId).map((id) => {
+	return liveIds.flatMap((id) => {
 		const known = QTOOLS_MODELS.find((m) => m.id === id);
-		if (known) return known;
-		return probes[id] ? probedRow(id, probes[id]) : row(id, { name: `${id} (unmeasured)` });
+		if (known) return [known];
+		const probe = probes[id];
+		return probe && probe.chat !== false ? [probedRow(id, probe)] : [];
 	});
+}
+
+/** Live ids nothing is known about yet. The caller leaves out those pi already lists. */
+export function unprovenIds(liveIds: readonly string[], probes: Readonly<Record<string, ModelProbe>> = {}): string[] {
+	return liveIds.filter((id) => isChatModelId(id) && !probes[id] && !QTOOLS_MODELS.some((m) => m.id === id));
 }
 
 export interface MergeResult {

@@ -31,10 +31,12 @@ test("a server error is unknown, not unsupported", async (t) => {
 	assert.equal(p.efforts, undefined);
 });
 
-test("a model that cannot chat stops the probe after one request", async (t) => {
-	const calls = stubFetch(t, () => json({ message: "no such model" }, 400));
-	await assert.rejects(probeModel(plan, "m"), /did not answer/);
+test("a model that refuses chat is recorded as such after one request; an outage records nothing", async (t) => {
+	const calls = stubFetch(t, () => json({ message: "url error, please check url" }, 400));
+	assert.deepEqual(await probeModel(plan, "m", { today: "2026-12-26" }), { at: "2026-12-26", chat: false, caps: {} });
 	assert.equal(calls.length, 1);
+	stubFetch(t, () => json({}, 500));
+	await assert.rejects(probeModel(plan, "m"), /no clear answer/);
 });
 
 test("probe results outrank the shipped table; learned skips outrank both", () => {

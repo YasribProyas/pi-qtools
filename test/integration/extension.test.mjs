@@ -152,7 +152,9 @@ test("catalog: live additions are merged, and pi's list is never emptied", async
 	const { providers } = load();
 	const refresh = (models) => providers[PLAN].refreshModels({ stored: models && { models } });
 	assert.equal(await refresh(undefined), undefined);
-	const merged = await refresh([{ id: "qwen3.8-max" }]);
+	assert.equal(await refresh([{ id: "qwen3.8-max" }]), undefined, "an unknown live id is not offered");
+	(await import("../../src/model-store.ts")).createModelStore(agentDir).setProbe("qwen9-max", { at: "2026-12-26", chat: true, caps: {} });
+	const merged = await load().providers[PLAN].refreshModels({ stored: { models: [{ id: "qwen3.8-max" }] } });
 	assert.deepEqual(merged.map((m) => m.id), ["qwen3.8-max", "qwen9-max"]);
 	assert.equal(await providers["qwen-token-plan-cn"].refreshModels({ stored: { models: [{ id: "a" }] } }), undefined);
 });

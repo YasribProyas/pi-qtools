@@ -2,7 +2,7 @@
 // baseline would delete every model pi knows about. Measured once: it did.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isChatModelId, liveRows, mergeCatalog, QTOOLS_MODELS } from "../../src/catalog.ts";
+import { liveRows, mergeCatalog, QTOOLS_MODELS, unprovenIds } from "../../src/catalog.ts";
 
 const piCatalog = [
 	{ id: "qwen3.8-max", name: "Qwen3.8 Max", contextWindow: 1000000 },
@@ -30,22 +30,32 @@ test("no duplicates, and odd baseline entries do not crash the merge", () => {
 
 test("nothing is offered that the plan does not serve now", () => {
 	assert.deepEqual(liveRows([]), []);
-	assert.deepEqual(liveRows(["qwen3.8-max"]).map((m) => m.id), ["qwen3.8-max"]);
+	assert.deepEqual(liveRows(["glm-5.4"]).map((m) => m.id), ["glm-5.4"]);
 });
 
-test("generation, speech and embedding ids never reach the chat picker", () => {
-	const no = ["wan2.7-image", "wan3.0-video", "qwen-image-3.0-pro", "qwen-audio-3.0-tts-plus", "qwen-audio-3.0-realtime-plus", "happyhorse-1.1-t2v", "text-embedding-v4", "qwen3-rerank", "qwen3.5-asr-flash"];
-	for (const id of no) assert.equal(isChatModelId(id), false, id);
-	for (const id of ["auto", "qwen4-max", "glm-5.4", "kimi-k3.1-pro", "deepseek-v4.1-flash-1214"]) assert.equal(isChatModelId(id), true, id);
+// The Individual plan's real list on 2026-12-26. Guessing from names let decision-model and happywan
+// into the picker, where every message failed with "url error, please check url".
+const REAL_LIST = [
+	"qwen3.7-max", "qwen3.7-plus", "qwen3.6-flash", "glm-5.2", "deepseek-v4-pro", "wan2.7-image", "wan2.7-image-pro",
+	"qwen-audio-3.0-tts-plus", "deepseek-v4-flash-0731", "qwen3.8-max", "qwen-audio-3.0-realtime-plus", "deepseek-v4-pro-0813",
+	"qwen3.8-flash", "deepseek-v4.1-flash", "glm-5.3", "auto", "wan3.0-video", "deepseek-v4.1-flash-1017", "qwen-image-3.0-pro",
+	"qwen-audio-3.0-asr-flash", "qwen4-max", "decision-model", "glm-5.4", "happywan", "deepseek-v4.1-flash-1214",
+];
+
+test("only models known to chat are offered from the plan's real list", () => {
+	assert.deepEqual(liveRows(REAL_LIST).map((m) => m.id), ["auto", "glm-5.4", "deepseek-v4.1-flash-1214"]);
 });
 
-test("an unmeasured id claims nothing; a probed one claims what was measured", () => {
-	const [plain] = liveRows(["qwen5-max"]);
-	assert.deepEqual([plain.reasoning, plain.input], [false, ["text"]]);
-	assert.match(plain.name, /unmeasured/);
-	const [probed] = liveRows(["qwen5-max"], { "qwen5-max": { at: "2026-12-26", caps: {}, vision: true, efforts: ["low", "high"] } });
+test("an unknown id waits for a probe, whatever its name looks like", () => {
+	const at = "2026-12-26";
+	assert.deepEqual(liveRows(["qwen5-max", "surprise"]), []);
+	assert.deepEqual(unprovenIds(["auto", "qwen5-max", "wan2.7-image", "surprise"]), ["qwen5-max", "surprise"]);
+	const [probed] = liveRows(["qwen5-max"], { "qwen5-max": { at, caps: {}, vision: true, efforts: ["low", "high"] } });
 	assert.deepEqual([probed.reasoning, probed.input], [true, ["text", "image"]]);
 	assert.deepEqual([probed.thinkingLevelMap.low, probed.thinkingLevelMap.medium], ["low", null]);
+	const refused = { surprise: { at, caps: {}, chat: false } };
+	assert.deepEqual(liveRows(["surprise"], refused), []);
+	assert.deepEqual(unprovenIds(["surprise"], refused), []);
 });
 
 test("every curated row is complete", () => {

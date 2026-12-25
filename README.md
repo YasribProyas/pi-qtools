@@ -98,16 +98,18 @@ follow their family until you probe them.
 
 `/qtools-probe` lists the plan's unmeasured chat models, tells you how many short requests it will
 send (14 per model), and asks before starting. Only clear answers are stored. A throttle or a timeout
-stays unknown rather than becoming "no".
+stays unknown rather than becoming "no". A model that refuses a plain chat message is remembered as
+not a chat model, after that single request.
 
 ## Models added to pi
 
 pi's own list can lag behind the plan. When a session starts, at most every six hours, the plan's
-live `/models` list is read, and chat models pi does not have are added. pi's entries always win, and
-image, video and speech models are left out because they would fail on every chat turn.
+live `/models` list is read, and chat models pi does not have are added. pi's entries always win.
 
-A model nobody has measured is added as text-only without reasoning controls and labelled
-*(unmeasured)*. Probe it to unlock what it supports.
+That list has bare names for everything on the plan, including video, speech and classifier models that
+fail on every chat message. So a model is added only when it is known to chat: its details ship with
+this package, or `/qtools-probe` got a reply from it. New models waiting for a probe are named in
+`/qtools-config` under *Plan models added to pi*.
 
 pi replaces a provider's whole list with whatever an extension returns, so when there is no list to
 merge into, or nothing to add, the extension returns nothing. An early version returned `[]` there
