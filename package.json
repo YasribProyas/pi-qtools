@@ -1,6 +1,6 @@
 {
   "name": "pi-qtools",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Qwen Token Plan bridge for pi: web search, page extraction, code interpreter, image search and understanding, and image, video and speech generation.",
   "type": "module",
   "keywords": [
