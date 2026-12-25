@@ -4,7 +4,8 @@ import type { AgentToolResult, ExtensionContext, ToolDefinition } from "@earendi
 import { type Static, type TSchema, Type } from "typebox";
 import { type App, chooseForDeepSearch, chooseForTool, chooseForVision, describeJob, outputDir, previewDir, sizeOf } from "./app.ts";
 import type { Caps } from "./capabilities.ts";
-import { IMAGE_MODELS, SPEECH_FORMATS, SPEECH_MODEL, VIDEO_DURATION, VIDEO_MODELS, VIDEO_RATIOS, VIDEO_RESOLUTIONS } from "./constants.ts";
+import { DECISION_LIMITS, DECISION_MODEL, IMAGE_MODELS, SPEECH_FORMATS, SPEECH_MODEL, VIDEO_DURATION, VIDEO_MODELS, VIDEO_RATIOS, VIDEO_RESOLUTIONS } from "./constants.ts";
+import { decide, formatAnswer, percent, type QuestionType } from "./decide.ts";
 import { isAbort, QwenError } from "./http.ts";
 import { checkTask, generateImage, generateSpeech, isFinal, type SavedFile, saveMedia, submitVideo, toImageUrl, waitForTask } from "./media.ts";
 import { capOutput, formatResponses, toUsage } from "./output.ts";
@@ -243,6 +244,61 @@ export function registerTools(app: App): void {
 			return ok(
 				r.note ? `[PARTIAL: ${r.note}]\n\n${r.text}` : r.text,
 				{ summary: plural(p.images.length, "image"), model, ...(r.note ? { warning: r.note } : {}) },
+				r.usage,
+			);
+		},
+	});
+
+	tool({
+		name: "qwen_decide",
+		label: "Qwen Decide",
+		description:
+			`Judge text or images with ${DECISION_MODEL}, a fast classifier: pick one of several options, answer yes or no, or score on a scale. ` +
+			`Returns each answer with its probability, and no explanation. Up to ${DECISION_LIMITS.questions} questions per call, answered separately.`,
+		snippet: "Classify, score or answer yes/no with probabilities",
+		guidelines: [
+			"Use qwen_decide when the user wants labels, scores or probabilities from a classifier, for example to sort many messages or tickets the same way. For an ordinary judgement, decide yourself.",
+			"For several items, number them in the input of qwen_decide and ask one question per item. Give choices an 'other' option, and put the exact rule in each option's meaning.",
+			"A qwen_decide answer below about 90% is unsure: tell the user to check it rather than acting on it.",
+		],
+		parameters: Type.Object({
+			input: Type.String({ description: "What to judge. Include everything needed; the model sees nothing else.", minLength: 1 }),
+			questions: Type.Array(
+				Type.Object({
+					id: Type.String({ description: "Short name for the answer, e.g. 'team' or 'item_3'.", minLength: 1 }),
+					type: Type.Unsafe<QuestionType>({ type: "string", enum: ["choice", "yes_no", "score"] }),
+					question: Type.String({ description: "One clear question.", minLength: 1 }),
+					options: Type.Optional(
+						Type.Array(Type.String(), {
+							description:
+								"choice: each option as 'name: what it means'. score: the levels from lowest to highest, 3 to 7 work best. Omit for yes_no.",
+						}),
+					),
+				}),
+				{ minItems: 1, maxItems: DECISION_LIMITS.questions },
+			),
+			images: Type.Optional(
+				Type.Array(Type.String(), {
+					description: "PNG, JPEG or WebP files or URLs. Every question sees all of them.",
+					maxItems: DECISION_LIMITS.images,
+				}),
+			),
+		}),
+		subject: (a) => (Array.isArray(a.questions) ? a.questions.map((q: any) => q?.question).join(" ") : ""),
+		run: async (p, run) => {
+			const plan = await resolvePlan(run.ctx);
+			run.progress(`deciding with ${DECISION_MODEL}…`);
+			const r = await decide(plan, { ...p, images: p.images?.map((i) => toImageUrl(i, run.ctx.cwd)), signal: run.signal });
+			const only = r.answers.length === 1 ? r.answers[0] : undefined;
+			const missing = r.missing.length ? `no answer for: ${r.missing.join(", ")}` : undefined;
+			return ok(
+				[...r.answers.map(formatAnswer), ...(missing ? [missing] : [])].join("\n"),
+				{
+					summary: only ? `${only.answer} ${percent(only.probability)}` : plural(r.answers.length, "answer"),
+					model: DECISION_MODEL,
+					answers: r.answers,
+					...(missing ? { warning: missing } : {}),
+				},
 				r.usage,
 			);
 		},

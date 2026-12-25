@@ -72,7 +72,7 @@ export function parseError(raw: string): { message: string; code?: string } {
 
 /**
  * - `idempotent`: reads. Retries throttling, gateway errors and network failures.
- * - `throttled`: billed submits. Retries 429 only, because after a gateway error the work may
+ * - `throttled`: billed submits. Retries 429 and 529 only, because after a gateway error the work may
  *   already have been accepted and a second submit would be billed twice.
  */
 export type RetryPolicy = "idempotent" | "throttled" | "none";
@@ -96,7 +96,7 @@ const MAX_RETRY_AFTER_MS = 30_000;
 
 function shouldRetry(status: number, policy: RetryPolicy): boolean {
 	if (policy === "none") return false;
-	if (status === 429) return true;
+	if (status === 429 || status === 529) return true; // throttled, or overloaded: not accepted
 	return policy === "idempotent" && (status === 502 || status === 503);
 }
 

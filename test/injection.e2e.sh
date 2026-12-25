@@ -145,5 +145,12 @@ sys.exit(not (len(hit) == 1 and hit[0]["model"] == "qwen3.6-flash" and hit[0]["k
 PY
 
 echo
+echo "[6] claude-pretend      decision-model through pi's own argument checks"
+pi -e "$ext" --provider someone-else --model claude-pretend --no-session \
+   -p "CALL-DECIDE please" > "$sandbox/pi-decide.out" 2>&1 < /dev/null
+grep -q "spam: spam (96%)" "$sandbox/pi-decide.out" && ok "the decision reached the model" \
+  || { bad "no decision"; tail -n 5 "$sandbox/pi-decide.out"; }
+
+echo
 echo "passed: $pass  failed: $fail"
 [ "$fail" = 0 ]

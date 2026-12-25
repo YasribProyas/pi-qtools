@@ -31,3 +31,7 @@ export const SPEECH_MODEL = "qwen-audio-3.0-tts-plus";
  */
 export const SPEECH_VOICE = "longanlingxin";
 export const SPEECH_FORMATS = ["mp3", "wav"];
+
+export const DECISION_MODEL = "decision-model";
+/** Per request. The image limit is really per question, but here every question sees every image. */
+export const DECISION_LIMITS = { questions: 16, images: 4, options: { min: 2, max: 255 } };

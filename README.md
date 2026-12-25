@@ -23,6 +23,7 @@ Then run `/login` and choose a Qwen Token Plan: Individual or Team, internationa
 | `qwen_image_search` | Text to image URLs |
 | `qwen_reverse_image_search` | Similar pictures for a URL or local file |
 | `qwen_look_at_image` | Answers a question about pictures, for models that cannot see |
+| `qwen_decide` | Classifies, scores or answers yes/no with probabilities, using `decision-model` |
 | `qwen_deep_search` | Multi-step research. Very expensive: about 300k prompt tokens a run |
 | `qwen_generate_image` | Draws, or edits a picture passed as `image` |
 | `qwen_generate_video` | Text or picture to a 3-15 second clip, in the background |
@@ -31,6 +32,10 @@ Then run `/login` and choose a Qwen Token Plan: Individual or Team, internationa
 
 Local images may be up to 8 MB. Answers are capped at 50KB, and the full text is saved to a temporary
 file. An answer that starts with `[PARTIAL` was cut short by Qwen and holds what had arrived.
+
+`qwen_decide` is for sorting things the same way every time: "which of these 12 comments are spam?", or
+"how urgent is this ticket, and which team gets it?". You just ask; the agent writes the questions. It
+takes up to 16 questions and 4 images at once, and gives no reasons, only probabilities.
 
 ## Commands
 
@@ -166,6 +171,8 @@ yet tried on the plan by this project.
 - **Image editing** is one extra `{ "image": … }` part before the text. A wrong shape still returns a
   picture, drawn from the text alone. (measured)
 - **Image size** is 1K, 2K or 4K (documented), or 589,824 to 16,777,216 total pixels (measured).
+- **`decision-model` is not a chat model.** It has its own route, `/compatible-mode/v1/systemone`, and
+  calls a yes/no question `noul`; the answer is the probability of yes. (route measured, format documented)
 - **Speech** needs `voice`, which earlier attempts here left out, and it must belong to the model.
   Alibaba's Token Plan page suggests `longanhuan_v3.6`, but its voice list has that under
   `qwen-audio-3.0-tts-flash`, not the plan's `plus` model. (documented)
@@ -173,7 +180,7 @@ yet tried on the plan by this project.
 ## Known gaps
 
 - Speech recognition and realtime voice are not implemented.
-- Streaming, speech, `wan3.0-video` and the new video parameters follow the documentation and have been
+- Streaming, speech, `decision-model`, `wan3.0-video` and the new video parameters follow the documentation and have been
   tested against a mock only.
 
 ## Development
@@ -194,7 +201,7 @@ key bindings.
 |---|---|
 | `extensions/qtools.ts` | connects everything to pi's events |
 | `src/plan.ts`, `capabilities.ts`, `catalog.ts`, `model-store.ts`, `probe.ts` | which plan, which model, what it can do |
-| `src/http.ts`, `responses.ts`, `media.ts`, `output.ts` | requests and results |
+| `src/http.ts`, `responses.ts`, `media.ts`, `decide.ts`, `output.ts` | requests and results |
 | `src/jobs.ts`, `job-runner.ts` | background videos |
 | `src/tools.ts`, `commands.ts`, `settings.ts`, `render.ts`, `args.ts` | what the agent and you see |
 

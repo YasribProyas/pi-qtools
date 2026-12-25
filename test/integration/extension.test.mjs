@@ -59,7 +59,7 @@ const answer = () => sse([{ type: "response.completed", response: { output: [{ t
 
 test("every existing tool and command name is still there", () => {
 	const { tools, commands } = load();
-	for (const n of ["web_search", "web_extractor", "code_interpreter", "image_search", "reverse_image_search", "deep_search", "generate_image", "generate_video", "look_at_image", "generate_speech", "video_status"]) assert.ok(tools[`qwen_${n}`], n);
+	for (const n of ["web_search", "web_extractor", "code_interpreter", "image_search", "reverse_image_search", "deep_search", "generate_image", "generate_video", "look_at_image", "decide", "generate_speech", "video_status"]) assert.ok(tools[`qwen_${n}`], n);
 	for (const n of ["qimage", "qvideo", "qspeak", "qvoice", "qtools-config", "qtools-jobs", "qtools-probe"]) assert.ok(commands[n], n);
 });
 
@@ -208,4 +208,15 @@ test("voices: pick a default by searching, use it, and choose another for one ca
 	assert.equal(said(), "qwen-audio-3.0-tts-plus-loongolivialin");
 	await assert.rejects(run("qwen_generate_speech", { text: "x", voice: "male english news" }), /loongjameszhao/);
 	assert.equal(calls.filter((c) => c.body?.input).length, 3);
+});
+
+test("qwen_decide: one answer shows in the collapsed row, and a dropped one is flagged", async (t) => {
+	const calls = stubFetch(t, () => json({ answers: { spam: { type: "noul", noul: 0.98 } }, usage: { input_tokens: 40 } }));
+	const { run, tools } = load();
+	const ask = (...ids) => run("qwen_decide", { input: "buy now", questions: ids.map((id) => ({ id, type: "yes_no", question: "Is it spam?" })) });
+	const r = await ask("spam");
+	assert.equal(calls[0].url, "https://q.test/compatible-mode/v1/systemone");
+	assert.match(draw(tools.qwen_decide.renderResult(r, { expanded: false, isPartial: false }, theme, rc())), /yes 98% · decision-model · 40 tokens/);
+	draw(tools.qwen_decide.renderCall({ questions: [undefined] }, theme, rc()));
+	assert.match((await ask("spam", "ad")).content[0].text, /no answer for: ad/);
 });

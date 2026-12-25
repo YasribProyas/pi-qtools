@@ -11,7 +11,7 @@ Rejection rules (mirrors what the real plan does to models that lack the capabil
 Everything else accepts enable_search.
 
 It also plays one tool round trip: a user message containing CALL-SEARCH is answered with a
-qwen_web_search tool call, /v1/responses answers that search, and the chat then repeats the result.
+qwen_web_search tool call (CALL-DECIDE: qwen_decide, answered by /v1/systemone), /v1/responses answers that search, and the chat then repeats the result.
 
 Usage: mock_endpoint.py --port 8799 --log /tmp/qtools-mock.jsonl [--reject-always a,b]
        [--reject-once c] [--reset]                      # --reset clears the seen-state
@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 STATE = {"seen": set(), "lock": threading.Lock()}
 
 
-def sse(self_model, text, tool=None):
+def sse(self_model, text, tool=None, args=None):
     def chunk(delta, finish=None):
         return "data: " + json.dumps({
             "id": "chatcmpl-mock", "object": "chat.completion.chunk", "created": int(time.time()),
@@ -35,7 +35,7 @@ def sse(self_model, text, tool=None):
 
     if tool:
         call = {"index": 0, "id": "call_1", "type": "function",
-                "function": {"name": tool, "arguments": json.dumps({"query": "mock query"})}}
+                "function": {"name": tool, "arguments": json.dumps(args)}}
         return chunk({"role": "assistant", "tool_calls": [call]}) + chunk({}, "tool_calls") + "data: [DONE]\n\n"
     return (
         chunk({"role": "assistant"})
@@ -43,6 +43,10 @@ def sse(self_model, text, tool=None):
         + chunk({}, "stop")
         + "data: [DONE]\n\n"
     )
+
+
+DECIDE_ARGS = {"input": "buy now", "questions": [
+    {"id": "spam", "type": "choice", "question": "Is it spam?", "options": ["spam: an advert", "ok"]}]}
 
 
 def responses_sse():
@@ -120,7 +124,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(payload)
             return
 
-        if self.path.endswith("/responses"):
+        if self.path.endswith("/systemone"):
+            # Fails like the real one would unless the documented wire format arrives.
+            asked = body["questions"]["spam"]
+            valid = asked["type"] == "choice" and asked["criteria"] == {"spam": "an advert", "ok": "ok"} and body["state"]
+            out = json.dumps({"answers": {"spam": {"type": "choice", "choice": "spam", "confidence": 0.93,
+                                                   "probabilities": {"spam": 0.96, "ok": 0.04}}} if valid else {},
+                              "usage": {"input_tokens": 9}}).encode()
+        elif self.path.endswith("/responses"):
             out = responses_sse().encode()
         else:
             last = (body.get("messages") or [{}])[-1]
@@ -128,7 +139,9 @@ class Handler(BaseHTTPRequestHandler):
             if last.get("role") == "tool":
                 out = sse(model, "MOCK-OK tool said: " + text).encode()
             elif "CALL-SEARCH" in text:
-                out = sse(model, "", tool="qwen_web_search").encode()
+                out = sse(model, "", tool="qwen_web_search", args={"query": "mock query"}).encode()
+            elif "CALL-DECIDE" in text:
+                out = sse(model, "", tool="qwen_decide", args=DECIDE_ARGS).encode()
             else:
                 out = sse(model, "MOCK-OK " + model).encode()
         self.send_response(200)
