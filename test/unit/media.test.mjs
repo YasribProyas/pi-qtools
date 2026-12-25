@@ -93,7 +93,7 @@ test("speech sends the documented request, including the required voice", async 
 	const calls = stubFetch(t, (u) => (u.includes("SpeechSynthesizer") ? json({ output: { audio: { url: "https://h/a.mp3" } } }) : new Response("snd")));
 	const dir = tempDir();
 	const r = await generateSpeech(plan, { text: "hi", dir });
-	assert.deepEqual(calls[0].body, { model: "qwen-audio-3.0-tts-plus", input: { text: "hi", voice: "longanhuan_v3.6", format: "mp3", sample_rate: 24000 } });
+	assert.deepEqual(calls[0].body, { model: "qwen-audio-3.0-tts-plus", input: { text: "hi", voice: "longanlingxin", format: "mp3", sample_rate: 24000 } });
 	assert.match(r.file.path, /\.mp3$/);
 });
 

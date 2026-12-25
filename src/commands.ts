@@ -14,6 +14,8 @@ import { fetchLiveModels, PROBE_REQUESTS, probeModel } from "./probe.ts";
 import { preview } from "./render.ts";
 import { openSettings } from "./settings.ts";
 import { saveAll } from "./tools.ts";
+import { chooseVoice } from "./voice-picker.ts";
+import { voiceName } from "./voices.ts";
 
 const ENTRY = "qtools-media";
 
@@ -82,12 +84,39 @@ export function registerCommands(app: App): void {
 	});
 
 	mediaCommand("speech", "qspeak", "Turn text into speech: /qspeak <text> [-v voice] [-f mp3|wav]", async (args, ctx) => {
+		let voice = app.config.get().speechVoice;
+		if (args.voice !== undefined) {
+			const chosen = await chooseVoice(ctx, voice, args.voice);
+			if (!chosen && ctx.mode !== "tui") throw new Error("-v needs a voice name here: the list needs the terminal UI.");
+			if (!chosen) return;
+			voice = chosen;
+		}
 		const plan = await resolvePlan(ctx);
-		await withStatus(ctx, "speaking…", async () => {
-			const r = await generateSpeech(plan, { text: args.prompt, voice: args.voice, format: args.format, dir: outputDir(ctx.cwd) });
+		await withStatus(ctx, `speaking as ${voiceName(voice)}…`, async () => {
+			const r = await generateSpeech(plan, { text: args.prompt, voice, format: args.format, dir: outputDir(ctx.cwd) });
 			recordUsage(plan.provider, SPEECH_MODEL, r.usage);
-			pi.appendEntry(ENTRY, { title: `speech: ${args.prompt}`, files: [r.file] });
+			pi.appendEntry(ENTRY, { title: `${voiceName(voice)}: ${args.prompt}`, files: [r.file] });
 		});
+	});
+
+	pi.registerCommand("qvoice", {
+		description: "Choose the default voice for speech: /qvoice [search words or a voice name]",
+		handler: async (raw, ctx) => {
+			try {
+				const text = raw.trim();
+				const current = app.config.get().speechVoice;
+				const picked = await chooseVoice(ctx, current, text);
+				if (!picked) {
+					if (ctx.mode !== "tui") ctx.ui.notify(`Voice: ${voiceName(current)}. Change it with /qvoice <name>.`, "info");
+					return;
+				}
+				app.config.update({ speechVoice: picked });
+				const error = app.config.error();
+				ctx.ui.notify(error ?? `Voice set to ${voiceName(picked)}. Try it: /qspeak hello`, error ? "error" : "info");
+			} catch (err) {
+				ctx.ui.notify((err as Error).message, "error");
+			}
+		},
 	});
 
 	pi.registerCommand("qtools-jobs", {

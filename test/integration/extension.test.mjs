@@ -60,7 +60,7 @@ const answer = () => sse([{ type: "response.completed", response: { output: [{ t
 test("every existing tool and command name is still there", () => {
 	const { tools, commands } = load();
 	for (const n of ["web_search", "web_extractor", "code_interpreter", "image_search", "reverse_image_search", "deep_search", "generate_image", "generate_video", "look_at_image", "generate_speech", "video_status"]) assert.ok(tools[`qwen_${n}`], n);
-	for (const n of ["qimage", "qvideo", "qspeak", "qtools-config", "qtools-jobs", "qtools-probe"]) assert.ok(commands[n], n);
+	for (const n of ["qimage", "qvideo", "qspeak", "qvoice", "qtools-config", "qtools-jobs", "qtools-probe"]) assert.ok(commands[n], n);
 });
 
 test("from Claude, a search runs on a plan model with the plan's key, and reports usage", async (t) => {
@@ -181,4 +181,31 @@ test("the settings panel draws, and changing a value updates the file", async ()
 	assert.match(draw(panel), /max/);
 	const config = JSON.parse((await import("node:fs")).readFileSync(join(agentDir, "qtools.json"), "utf8"));
 	assert.equal(config.searchMode, "max");
+});
+
+test("voices: pick a default by searching, use it, and choose another for one call", async (t) => {
+	const calls = stubFetch(t, (u) => (u.includes("SpeechSynthesizer") ? json({ output: { audio: { url: "https://h/a.mp3" } } }) : new Response("snd")));
+	const said = () => calls.filter((c) => c.body?.input).at(-1).body.input.voice;
+	const { commands, ctx, log, run } = load();
+	const keys = (...typed) => (ctx.ui.custom = (make) => new Promise((done) => {
+		const picker = make({ requestRender() {} }, theme, {}, done);
+		draw(picker);
+		for (const k of typed) picker.handleInput(k);
+	}));
+	keys(..."olivia", "\r");
+	await commands.qvoice.handler("", ctx);
+	await commands.qspeak.handler("hello there", ctx);
+	assert.equal(said(), "qwen-audio-3.0-tts-plus-loongolivialin");
+	assert.match(log.entries.at(-1).title, /^loongolivialin: hello there/);
+	keys("\x1b[B", "\r");
+	await commands.qspeak.handler("hello -v main", ctx);
+	assert.equal(said(), "longanlufeng");
+	const before = calls.length;
+	keys("\x1b");
+	await commands.qspeak.handler("hello -v", ctx);
+	assert.equal(calls.length, before, "cancelling sends nothing");
+	await run("qwen_generate_speech", { text: "x" });
+	assert.equal(said(), "qwen-audio-3.0-tts-plus-loongolivialin");
+	await assert.rejects(run("qwen_generate_speech", { text: "x", voice: "male english news" }), /loongjameszhao/);
+	assert.equal(calls.filter((c) => c.body?.input).length, 3);
 });

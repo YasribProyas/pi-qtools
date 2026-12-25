@@ -6,7 +6,7 @@
 
 import { existsSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { IMAGE_MODELS, VIDEO_MODELS } from "./constants.ts";
+import { IMAGE_MODELS, SPEECH_VOICE, VIDEO_MODELS } from "./constants.ts";
 import { readJson, withLock, writeJson } from "./files.ts";
 
 export type SearchMode = "off" | "turbo" | "max";
@@ -21,6 +21,8 @@ export interface QtoolsConfig {
 	deepSearchMaxTokens: number;
 	imageModel: string;
 	videoModel: string;
+	/** Voice id; free text, because people can clone their own. */
+	speechVoice: string;
 	/** Unmeasured models that rejected an injected enable_search. */
 	searchBlocklist: string[];
 }
@@ -32,6 +34,7 @@ export const DEFAULTS: Readonly<QtoolsConfig> = {
 	deepSearchMaxTokens: 16384,
 	imageModel: "wan2.7-image",
 	videoModel: "happyhorse-1.1-t2v",
+	speechVoice: SPEECH_VOICE,
 	searchBlocklist: [],
 };
 
@@ -50,6 +53,7 @@ const VALID: { [K in keyof QtoolsConfig]: (v: unknown) => boolean } = {
 	deepSearchMaxTokens: (v) => typeof v === "number" && Number.isFinite(v) && v > 0,
 	imageModel: (v) => IMAGE_MODELS.includes(v as string),
 	videoModel: (v) => VIDEO_MODELS.includes(v as string),
+	speechVoice: isText,
 	searchBlocklist: (v) => Array.isArray(v) && v.every(isText),
 };
 const KEYS = Object.keys(VALID) as Array<keyof QtoolsConfig>;

@@ -38,7 +38,8 @@ file. An answer that starts with `[PARTIAL` was cut short by Qwen and holds what
 |---|---|
 | `/qimage <prompt> [-i image] [-m model] [-s size]` | Draw or edit; shows a preview |
 | `/qvideo <prompt> [-i image] [-m model] [-s res] [-r ratio] [-d seconds]` | Render in the background |
-| `/qspeak <text> [-v voice] [-f mp3\|wav]` | Speak |
+| `/qspeak <text> [-v voice] [-f mp3\|wav]` | Speak. End with a bare `-v` to choose from the list |
+| `/qvoice [search]` | Choose the default voice |
 | `/qtools-jobs` | Background videos started in this directory |
 | `/qtools-probe [model…]` | Measure what new plan models support |
 | `/qtools-config` | Settings |
@@ -48,6 +49,16 @@ option. Quote paths that contain spaces.
 
 Videos keep rendering if you close pi: the next session in the same directory collects them. Qwen
 keeps results for 24 hours. In print mode there is no next session, so the call waits instead.
+
+### Voices
+
+`/qvoice` opens a list of 599 voices to search by gender, age, style, use or language, for example
+`female gentle` or `male news english`. The same list is in `/qtools-config`, and `/qspeak -v ` suggests
+from it as you type. A voice you cloned yourself works too: give its id.
+
+Only 10 of them speak English: `longanlingxin` and `longanlufeng`, the two main voices, which also speak
+Chinese, and the eight whose names start with `loong`. The rest are Chinese only. The list ships with
+this package, translated from the one Alibaba publishes for `qwen-audio-3.0-tts-plus`.
 
 ## Search in the main loop
 
@@ -127,6 +138,7 @@ and wiped every built-in plan model.
   "deepSearchMaxTokens": 16384,
   "imageModel": "wan2.7-image",
   "videoModel": "happyhorse-1.1-t2v",
+  "speechVoice": "longanlingxin",
   "searchBlocklist": []
 }
 ```
@@ -154,7 +166,9 @@ yet tried on the plan by this project.
 - **Image editing** is one extra `{ "image": … }` part before the text. A wrong shape still returns a
   picture, drawn from the text alone. (measured)
 - **Image size** is 1K, 2K or 4K (documented), or 589,824 to 16,777,216 total pixels (measured).
-- **Speech** needs `voice`, which earlier attempts here left out. (documented)
+- **Speech** needs `voice`, which earlier attempts here left out, and it must belong to the model.
+  Alibaba's Token Plan page suggests `longanhuan_v3.6`, but its voice list has that under
+  `qwen-audio-3.0-tts-flash`, not the plan's `plus` model. (documented)
 
 ## Known gaps
 

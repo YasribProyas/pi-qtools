@@ -7,6 +7,8 @@ import { CAPS, type Caps, FAMILY_CAPS, UNKNOWN_CAPS } from "./capabilities.ts";
 import { isChatModelId, liveRows, unprovenIds } from "./catalog.ts";
 import { type QtoolsConfig, SEARCH_MODES, type SearchMode } from "./config.ts";
 import { IMAGE_MODELS, VIDEO_MODEL_INFO } from "./constants.ts";
+import { voicePicker } from "./voice-picker.ts";
+import { voiceName, VOICES } from "./voices.ts";
 import { activePlanModel, type Plan, planModels, resolvePlan } from "./plan.ts";
 
 const MODE_NOTES: Record<SearchMode, string> = {
@@ -104,6 +106,7 @@ function applySetting(app: App, id: string, value: string): void {
 	else if (id === "showReasoning") change.showReasoning = value === "enabled";
 	else if (id === "imageModel" && value) change.imageModel = value;
 	else if (id === "videoModel" && value) change.videoModel = value;
+	else if (id === "speechVoice" && value) change.speechVoice = value;
 	else if (id === "deepSearchMaxTokens" && Number(value) > 0) change.deepSearchMaxTokens = Number(value);
 	else if (id === "learnedSkips" && value === "clear") change.searchBlocklist = [];
 	else return;
@@ -182,6 +185,13 @@ function settingItems(app: App, ctx: ExtensionCommandContext, plan: Plan | undef
 				"Default video model",
 				VIDEO_MODEL_INFO.map((m) => ({ value: m.id, label: m.id, description: m.basis === "measured" ? m.note : `${m.note} (from the docs, not yet measured)` })),
 			),
+		},
+		{
+			id: "speechVoice",
+			label: "Default voice",
+			description: `For qwen_generate_speech and /qspeak. ${VOICES.find((v) => v.id === config.speechVoice)?.about ?? "A voice of your own."}`,
+			currentValue: voiceName(config.speechVoice),
+			submenu: (_current, done) => voicePicker(theme, config.speechVoice, "", done),
 		},
 		{
 			id: "capabilities",

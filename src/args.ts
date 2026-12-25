@@ -1,7 +1,8 @@
 /** Parsing, help and completions for /qimage, /qvideo and /qspeak. */
 
-import { IMAGE_MODELS, SPEECH_FORMATS, SPEECH_MODEL, SPEECH_VOICE, VIDEO_DURATION, VIDEO_MODEL_INFO, VIDEO_MODELS, VIDEO_RATIOS, VIDEO_RESOLUTIONS } from "./constants.ts";
+import { IMAGE_MODELS, SPEECH_FORMATS, SPEECH_MODEL, VIDEO_DURATION, VIDEO_MODEL_INFO, VIDEO_MODELS, VIDEO_RATIOS, VIDEO_RESOLUTIONS } from "./constants.ts";
 import { QwenError } from "./http.ts";
+import { searchVoices, voiceName, VOICES } from "./voices.ts";
 
 export type Kind = "image" | "video" | "speech";
 export type FlagName = "model" | "size" | "image" | "ratio" | "duration" | "voice" | "format";
@@ -14,6 +15,10 @@ interface Flag {
 	values?: string[];
 	/** Values offered as completions without being the only valid ones. */
 	suggest?: string[];
+	/** Completions found by searching for what was typed. */
+	search?: (typed: string) => Array<{ label: string; description: string }>;
+	/** The flag may stand alone, giving "", and the command then asks. */
+	optional?: boolean;
 }
 
 const FLAGS: Record<Kind, Flag[]> = {
@@ -30,7 +35,7 @@ const FLAGS: Record<Kind, Flag[]> = {
 		{ name: "duration", names: ["-d", "--duration"], hint: `seconds, ${VIDEO_DURATION.min}-${VIDEO_DURATION.max}`, suggest: ["5", "10"] },
 	],
 	speech: [
-		{ name: "voice", names: ["-v", "--voice"], hint: "voice id", suggest: [SPEECH_VOICE] },
+		{ name: "voice", names: ["-v", "--voice"], hint: "voice", optional: true, search: (typed) => searchVoices(typed).map((v) => ({ label: v.name, description: v.about })) },
 		{ name: "format", names: ["-f", "--format"], hint: "audio format", values: SPEECH_FORMATS },
 	],
 };
@@ -73,6 +78,10 @@ export function parseArgs(kind: Kind, input: string): ParsedArgs {
 			continue;
 		}
 		const value = tokens[++i]?.value;
+		if (!value && flag.optional) {
+			out[flag.name] = "";
+			continue;
+		}
 		if (!value) throw new QwenError(`${tokens[i - 1]!.raw} needs a value (${flag.hint}).`);
 		if (flag.values && !flag.values.includes(value)) {
 			throw new QwenError(`"${value}" is not a valid ${flag.name}. Choose one of: ${flag.values.join(", ")}.`);
@@ -103,9 +112,9 @@ export function completions(kind: Kind, prefix: string): Completion[] | null {
 	if (flag) {
 		const typed = open ? "" : (last ?? "");
 		const head = open ? words : words.slice(0, -1);
-		const items = (flag.values ?? flag.suggest ?? [])
-			.filter((v) => v.startsWith(typed))
-			.map((v) => ({ value: `${[...head, v].join(" ")} `, label: v, description: flag.hint }));
+		const found =
+			flag.search?.(typed) ?? (flag.values ?? flag.suggest ?? []).filter((v) => v.startsWith(typed)).map((v) => ({ label: v, description: flag.hint }));
+		const items = found.map((f) => ({ value: `${[...head, f.label].join(" ")} `, ...f }));
 		return items.length ? items : null;
 	}
 	if (last && !last.startsWith("-")) return null;
@@ -117,7 +126,7 @@ export function completions(kind: Kind, prefix: string): Completion[] | null {
 	return items.length ? items : null;
 }
 
-export function helpText(kind: Kind, outDir: string, defaults: { imageModel: string; videoModel: string }): string {
+export function helpText(kind: Kind, outDir: string, defaults: { imageModel: string; videoModel: string; speechVoice: string }): string {
 	if (kind === "image") {
 		return [
 			"/qimage <prompt> [-i image] [-m model] [-s size]",
@@ -150,9 +159,9 @@ export function helpText(kind: Kind, outDir: string, defaults: { imageModel: str
 		"/qspeak <text> [-v voice] [-f format]",
 		"",
 		"  text     what to say",
-		`  -v       voice id (default ${SPEECH_VOICE})`,
+		`  -v       voice name (default ${voiceName(defaults.speechVoice)}). End with a bare -v to choose from ${VOICES.length}.`,
 		`  -f       ${SPEECH_FORMATS.join(", ")} (default mp3)`,
 		"",
-		`Uses ${SPEECH_MODEL}. Saves to ${outDir}`,
+		`/qvoice changes the default voice. Uses ${SPEECH_MODEL}. Saves to ${outDir}`,
 	].join("\n");
 }

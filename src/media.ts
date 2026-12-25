@@ -305,14 +305,21 @@ export interface SpeechRequest {
 export async function generateSpeech(plan: Plan, o: SpeechRequest): Promise<{ file: SavedFile; usage?: unknown }> {
 	const format = o.format ?? "mp3";
 	if (!SPEECH_FORMATS.includes(format)) throw new QwenError(`"${format}" is not a valid format. Choose one of: ${SPEECH_FORMATS.join(", ")}.`);
+	const voice = o.voice || SPEECH_VOICE;
 	const body = await requestJson(`${plan.origin}${SPEECH_PATH}`, {
 		method: "POST",
 		headers: auth(plan),
-		body: { model: SPEECH_MODEL, input: { text: o.text, voice: o.voice || SPEECH_VOICE, format, sample_rate: 24000 } },
+		body: { model: SPEECH_MODEL, input: { text: o.text, voice, format, sample_rate: 24000 } },
 		signal: o.signal,
 		timeoutMs: 180_000,
 		retry: "throttled",
 		what: "speech",
+	}).catch((err) => {
+		// The service answers a voice of another model with this, which says nothing about voices.
+		if (err instanceof QwenError && /engine error \[?411/i.test(err.message)) {
+			throw new QwenError(`${err.message}\nThe voice "${voice}" probably does not belong to ${SPEECH_MODEL}. Choose another with /qvoice.`, { status: err.status, code: err.code });
+		}
+		throw err;
 	});
 	const audio = body?.output?.audio;
 	if (typeof audio?.url === "string" && audio.url) {

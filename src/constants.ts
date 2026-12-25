@@ -25,5 +25,9 @@ export const VIDEO_RATIOS = ["16:9", "9:16", "1:1", "4:3", "3:4"];
 export const VIDEO_DURATION = { min: 3, max: 15, default: 5 };
 
 export const SPEECH_MODEL = "qwen-audio-3.0-tts-plus";
-export const SPEECH_VOICE = "longanhuan_v3.6";
+/**
+ * One of this model's two main voices. Alibaba's Token Plan page suggests longanhuan_v3.6, but its
+ * voice list gives that to the flash model only and says voices cannot be shared between models.
+ */
+export const SPEECH_VOICE = "longanlingxin";
 export const SPEECH_FORMATS = ["mp3", "wav"];

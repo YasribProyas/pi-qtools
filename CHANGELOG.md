@@ -20,7 +20,7 @@
 ### Added
 
 - `qwen_look_at_image`: ask about a picture, for models that cannot see.
-- `qwen_generate_speech` and `/qspeak`.
+- `qwen_generate_speech` and `/qspeak`, with a searchable list of 599 voices in `/qvoice`.
 - Background videos that survive a restart, `/qtools-jobs` and `qwen_video_status`.
 - `wan3.0-video`, plus video ratio and duration.
 - `/qtools-probe`: measure what a new plan model supports. It asks before using quota.

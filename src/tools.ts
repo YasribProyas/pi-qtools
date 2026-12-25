@@ -4,12 +4,13 @@ import type { AgentToolResult, ExtensionContext, ToolDefinition } from "@earendi
 import { type Static, type TSchema, Type } from "typebox";
 import { type App, chooseForDeepSearch, chooseForTool, chooseForVision, describeJob, outputDir, previewDir, sizeOf } from "./app.ts";
 import type { Caps } from "./capabilities.ts";
-import { IMAGE_MODELS, SPEECH_FORMATS, SPEECH_MODEL, SPEECH_VOICE, VIDEO_DURATION, VIDEO_MODELS, VIDEO_RATIOS, VIDEO_RESOLUTIONS } from "./constants.ts";
+import { IMAGE_MODELS, SPEECH_FORMATS, SPEECH_MODEL, VIDEO_DURATION, VIDEO_MODELS, VIDEO_RATIOS, VIDEO_RESOLUTIONS } from "./constants.ts";
 import { isAbort, QwenError } from "./http.ts";
 import { checkTask, generateImage, generateSpeech, isFinal, type SavedFile, saveMedia, submitVideo, toImageUrl, waitForTask } from "./media.ts";
 import { capOutput, formatResponses, toUsage } from "./output.ts";
 import { planFor, resolvePlan } from "./plan.ts";
 import { renderCall, renderResult, type ToolDetails } from "./render.ts";
+import { resolveVoice, voiceName, VOICES } from "./voices.ts";
 import { chatCall, responsesCall, type ResponsesInput, type ResponsesResult } from "./responses.ts";
 
 type Progress = (text: string) => void;
@@ -397,15 +398,19 @@ export function registerTools(app: App): void {
 		guidelines: ["Use qwen_generate_speech only when the user asks for audio or a voice-over. Give them the file path."],
 		parameters: Type.Object({
 			text: Type.String({ description: "What to say.", minLength: 1 }),
-			voice: Type.Optional(Type.String({ description: `Voice id. Default ${SPEECH_VOICE}.` })),
+			voice: Type.Optional(Type.String({ description:
+						`Voice name. Omit to use the user's default unless they ask for another. There are ${VOICES.length}; ` +
+						"to find one, pass a description such as 'male news english' and you get matching names back instead of audio.",
+ })),
 			format: Type.Optional(Type.String({ description: `${SPEECH_FORMATS.join(" or ")}. Default mp3.` })),
 		}),
 		subject: (a) => a.text,
 		run: async (p, run) => {
+			const voice = p.voice ? resolveVoice(p.voice) : app.config.get().speechVoice;
 			const plan = await resolvePlan(run.ctx);
-			run.progress("speaking…");
-			const r = await generateSpeech(plan, { ...p, dir: outputDir(run.ctx.cwd), signal: run.signal });
-			return ok(`Saved: ${r.file.path} (${sizeOf(r.file)})`, { summary: sizeOf(r.file), model: SPEECH_MODEL, files: [r.file.path] }, r.usage);
+			run.progress(`speaking as ${voiceName(voice)}…`);
+			const r = await generateSpeech(plan, { ...p, voice, dir: outputDir(run.ctx.cwd), signal: run.signal });
+			return ok(`Saved: ${r.file.path} (${sizeOf(r.file)}), voice ${voiceName(voice)}`, { summary: `${voiceName(voice)} · ${sizeOf(r.file)}`, model: SPEECH_MODEL, files: [r.file.path] }, r.usage);
 		},
 	});
 }
