@@ -64,8 +64,9 @@ export const CAPS: Record<string, Caps> = {
 	// in both streaming and non-streaming mode; /responses runs web_search + code_interpreter;
 	// both image tools rejected; reasoning_effort only accepts low|high|max (xhigh/medium 400).
 	"glm-5.3": { chat: chat(false, false, false), responses: IMG(false, false) },
-	// Measured 2026-10-10: chat enable_search accepted, all five /responses built-ins accepted
-	// (both image tools fired), and chat enable_code_interpreter needs STREAMING mode: a
+	// Measured 2026-10-10: chat enable_search accepted, /responses search, code and extraction
+	// accepted. The notes from that day disagree about the two image tools, so they stay off until
+	// /qtools-probe settles it. Chat enable_code_interpreter needs STREAMING mode: a
 	// non-streaming probe 400s with "Non-streaming mode does not support Code interpreter",
 	// which reads like a capability rejection and is not one. pi always streams.
 	"deepseek-v4.1-flash": { chat: chat(true, true, true), responses: IMG(false, false) },
@@ -129,7 +130,7 @@ export const FALLBACK_CHAIN = [
 	"qwen3.6-flash",
 	"qwen3.8-flash",
 	"qwen3.7-plus",
-	"deepseek-v4-flash",
+	"deepseek-v4-flash-0731",
 	"deepseek-v4.1-flash",
 	"qwen3.7-max",
 	"qwen3.8-max",
@@ -141,6 +142,9 @@ export function modelsSupporting(tool: keyof Caps["responses"]): string[] {
 		.filter(([, k]) => k.responses[tool])
 		.map(([id]) => id);
 }
+
+/** The capabilities /qtools-probe can settle. Missing means the probe got no clear answer. */
+export type ProbedCaps = Partial<Caps["responses"]> & { chat_search?: boolean };
 
 function familyCaps(modelId: string): { caps: Caps; why: string } | undefined {
 	return FAMILY_CAPS.find((rule) => rule.match.test(modelId));
@@ -165,13 +169,29 @@ export interface CapsReader {
  * and change at runtime. Tests pass a fixed list, or none at all.
  */
 export function createCaps(
-	options: { blocklist?: () => readonly string[]; fallbackModel?: () => string } = {},
+	options: {
+		blocklist?: () => readonly string[];
+		fallbackModel?: () => string;
+		/** Results of /qtools-probe on this user's plan. They outrank the shipped table, which is older. */
+		probed?: (modelId: string) => ProbedCaps | undefined;
+	} = {},
 ): CapsReader {
 	const blocked = () => options.blocklist?.() ?? [];
 	const head = () => options.fallbackModel?.() ?? FALLBACK_CHAIN[0]!;
 
+	function withProbe(modelId: string): Caps {
+		const base = baseCaps(modelId);
+		const probe = options.probed?.(modelId);
+		if (!probe) return base;
+		const { chat_search, ...responses } = probe;
+		return {
+			chat: { ...base.chat, search: chat_search ?? base.chat.search },
+			responses: { ...base.responses, ...responses },
+		};
+	}
+
 	function capsFor(modelId: string): Caps {
-		const caps = baseCaps(modelId);
+		const caps = withProbe(modelId);
 		// The runtime blocklist only ever removes a capability, never grants one.
 		if (!blocked().includes(modelId)) return caps;
 		return { ...caps, chat: { ...caps.chat, search: false } };
@@ -187,6 +207,7 @@ export function createCaps(
 		/** Where a model's caps came from, for the /qtools-config capability readout. */
 		capsSource(modelId: string): string {
 			if (blocked().includes(modelId)) return "learned: rejects enable_search";
+			if (options.probed?.(modelId)) return "probed on your plan";
 			if (CAPS[modelId]) return "measured";
 			return familyCaps(modelId)?.why ?? "unknown model, no capabilities assumed";
 		},
